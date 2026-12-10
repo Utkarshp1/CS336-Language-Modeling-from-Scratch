@@ -1,0 +1,9 @@
+[project]
+name = "cs336-language-modelling-from-scratch"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "regex>=2026.12.8",
+]
