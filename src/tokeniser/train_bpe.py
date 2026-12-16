@@ -2,6 +2,7 @@ import os
 import re
 import sys
 import regex
+import cProfile
 import multiprocessing
 from pathlib import Path
 from functools import reduce, partial
@@ -61,8 +62,48 @@ def get_pairs_count(pre_token_count):
 
     return pairs_count
 
+def update_pairs_count(pairs_count, best_pair, merge_count, pre_tokens_with_best_pair, pre_token_count):
+    # print('-'*100)
+    # print(pairs_count)
+    # print(best_pair)
+    # print(pre_tokens_with_best_pair)
+    # print(pre_token_count)
+    # print(merge_count)
+    pairs_count[best_pair] -= merge_count
+    best_pair_bytes = best_pair[0] + best_pair[1]
+    for pre_token in pre_tokens_with_best_pair:
+        for i in range(len(pre_token)):
+            if pre_token[i] == best_pair_bytes:
+                # backward
+                if i - 1 >= 0 and pre_token[i - 1] != best_pair_bytes:
+                    pairs_count[pre_token[i - 1], pre_token[i]] += pre_token_count[pre_token]
+                    pairs_count[pre_token[i - 1], best_pair[0]] -= pre_token_count[pre_token]
+                elif i - 1 >= 0:
+                    pairs_count[pre_token[i - 1], pre_token[i]] += pre_token_count[pre_token]
+                    pairs_count[best_pair[1], best_pair[0]] -= pre_token_count[pre_token]
+
+                # forward
+                if i + 1 < len(pre_token) and pre_token[i + 1] != best_pair_bytes:
+                    pairs_count[pre_token[i], pre_token[i + 1]] += pre_token_count[pre_token]
+                    pairs_count[best_pair[1], pre_token[i + 1]] -= pre_token_count[pre_token]
+
+
+        # if len(pre_token) >= 2 and pre_token[0] == best_pair_bytes and pre_token[1] != best_pair_bytes:
+        #     pairs_count[pre_token[0], pre_token[1]] += pre_token_count[pre_token]
+        #     pairs_count[best_pair[1], pre_token[1]] -= pre_token_count[pre_token]
+
+        # if len(pre_token) >= 2 and pre_token[-1] == best_pair_bytes:
+        #     pairs_count[pre_token[-2], pre_token[-1]] += pre_token_count[pre_token]
+        #     pairs_count[pre_token[-2], best_pair[0]] -= pre_token_count[pre_token]
+
+    # print(pairs_count)
+
+    return pairs_count
+
 def merge_bytes(pre_token_count, best_pair):
     new_pre_token_count = {}
+    pre_tokens_with_best_pair = []
+    best_pair_merge_count = 0
     best_pair_bytes = best_pair[0] + best_pair[1]
     for pre_token, count in pre_token_count.items():
         new_pre_token = []
@@ -71,13 +112,18 @@ def merge_bytes(pre_token_count, best_pair):
             if i < len(pre_token) - 1 and pre_token[i] == best_pair[0] and pre_token[i + 1] == best_pair[1]:
                 new_pre_token.append(best_pair_bytes)
                 i += 2
+                best_pair_merge_count += count
             else:
                 new_pre_token.append(pre_token[i])
                 i += 1
 
-        new_pre_token_count[tuple(new_pre_token)] = count
+        new_pre_token = tuple(new_pre_token)
+        new_pre_token_count[new_pre_token] = count
 
-    return new_pre_token_count
+        if len(new_pre_token) < len(pre_token):
+            pre_tokens_with_best_pair.append(new_pre_token)
+
+    return new_pre_token_count, pre_tokens_with_best_pair, best_pair_merge_count
 
 def bpe(pre_token_count, vocab_size, special_tokens):
     # chr(i).encode("utf-8") doesn't work because utf-8 will encode the
@@ -88,13 +134,15 @@ def bpe(pre_token_count, vocab_size, special_tokens):
         vocab[len(vocab)] = token.encode("utf-8")
     merges = []
 
+    pairs_count = get_pairs_count(pre_token_count)
+
     while len(vocab) < vocab_size:
-        pairs_count = get_pairs_count(pre_token_count)
         # merge lexicographically the greatest pair in case of ties
         best_pair = max(pairs_count.items(), key = lambda x: (x[1], x[0]))[0]
         vocab[len(vocab)] = best_pair[0] + best_pair[1]
         merges.append((best_pair[0], best_pair[1]))
-        pre_token_count = merge_bytes(pre_token_count, best_pair)
+        pre_token_count, pre_tokens_with_best_pair, merge_count = merge_bytes(pre_token_count, best_pair)
+        pairs_count = update_pairs_count(pairs_count, best_pair, merge_count, pre_tokens_with_best_pair, pre_token_count)
 
     return vocab, merges
 
@@ -126,8 +174,9 @@ if __name__ == '__main__':
     special_tokens = ["<|endoftext|>"]
     num_processes = multiprocessing.cpu_count()
     vocab_size = 270
-    chunks = read_file_chunks("../../data/TinyStoriesV2-GPT4-valid.txt", b"<|endoftext|>")
+    # chunks = read_file_chunks("../../data/TinyStoriesV2-GPT4-valid.txt", b"<|endoftext|>")
     chunks = read_file_chunks("../../data/tokeniser_debug.txt", b"<|endoftext|>")
+    # chunks = read_file_chunks("../../data/tokeniser_debug1.txt", b"<|endoftext|>")
     print(chunks)
     pre_tokeniser = partial(pre_tokenise_chunk, special_tokens=special_tokens)
 
@@ -149,5 +198,5 @@ if __name__ == '__main__':
 
     print(pre_token_count)
     # pre_tokenise_chunk(chunks[0], special_tokens)
-    print(bpe(pre_token_count, vocab_size, special_tokens))
+    cProfile.run("bpe(pre_token_count, vocab_size, special_tokens)")
     # breakpoint()
