@@ -8,16 +8,19 @@ class BPETokeniser:
                  merges: list[tuple[bytes, bytes]],
                  special_tokens: list[str] | None = None):
 
-        self.vocab = vocab
+        self.vocab = vocab.copy()
         self.merges = merges
-        self.special_tokens = special_tokens
+        self.special_tokens = special_tokens.copy() if special_tokens else special_tokens
         self.inverse_vocab = {token : token_id for token_id, token in vocab.items()}
 
         if special_tokens:
             for token in special_tokens:
+                token = token.encode("utf-8")
                 if token not in self.inverse_vocab:
-                    self.inverse_vocab[token.encode("utf-8")] = len(self.inverse_vocab) - 1
-                    self.vocab[len(vocab)] = token.encode("utf-8")
+                    self.inverse_vocab[token] = len(self.inverse_vocab)
+                    self.vocab[len(self.vocab)] = token
+
+            self.special_tokens.sort(key = lambda x: len(x), reverse = True)
 
 
     def from_file(cls,
@@ -64,14 +67,14 @@ class BPETokeniser:
                     for merge in self.merges:
                         merge_bytes = merge[0] + merge[1]
                         new_pre_token = []
-                        i = 0
-                        while i < len(pre_token):
-                            if i < len(pre_token) - 1 and pre_token[i] == merge[0] and pre_token[i + 1] == merge[1]:
+                        j = 0
+                        while j < len(pre_token):
+                            if j < len(pre_token) - 1 and pre_token[j] == merge[0] and pre_token[j + 1] == merge[1]:
                                 new_pre_token.append(merge_bytes)
-                                i += 2
+                                j += 2
                             else:
-                                new_pre_token.append(pre_token[i])
-                                i += 1
+                                new_pre_token.append(pre_token[j])
+                                j += 1
                         pre_token = new_pre_token
 
                     for token in pre_token:
@@ -94,8 +97,8 @@ class BPETokeniser:
 if __name__ == '__main__':
     vocab = {0: b' ', 1: b'a', 2: b'c', 3: b'e', 4: b'h', 5: b't', 6: b'th', 7: b' c', 8: b' a', 9: b'the', 10: b' at'}
     merges = [(b't', b'h'), (b' ', b'c'), (b' ', b'a'), (b'th', b'e'), (b' a', b't')]
-    special_tokens = ["<|endoftext|>"]
-    text = "low low low low low <|endoftext|>low <|endoftext|>"
+    special_tokens = ["<|endoftext|>", "<|endoftext|><|endoftext|>"]
+    text = "low low low low low <|endoftext|><|endoftext|>low <|endoftext|>"
     bpe = BPETokeniser(vocab, merges, special_tokens)
     print(bpe._pre_tokenise(text))
     print(bpe.encode("the cat ate"))

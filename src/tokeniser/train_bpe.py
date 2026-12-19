@@ -167,6 +167,7 @@ def bpe(pre_token_count, vocab_size, special_tokens):
         # merge lexicographically the greatest pair in case of ties
         best_pair = max(pairs_count.items(), key = lambda x: (x[1], x[0]))[0]
         if pairs_count[best_pair] > 0:
+            assert best_pair[0] + best_pair[1] not in vocab
             vocab[len(vocab)] = best_pair[0] + best_pair[1]
             merges.append((best_pair[0], best_pair[1]))
             pre_token_count, pre_tokens_with_best_pair, merge_count = merge_bytes(pre_token_count, best_pair, pair_to_token_map)
