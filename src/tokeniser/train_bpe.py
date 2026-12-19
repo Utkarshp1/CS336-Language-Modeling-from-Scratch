@@ -82,16 +82,22 @@ def update_pairs_count(pairs_count, best_pair, merge_count, pre_tokens_with_best
                     pairs_count[pre_token[i - 1], pre_token[i]] += pre_token_count[pre_token]
                     pairs_count[pre_token[i - 1], best_pair[0]] -= pre_token_count[pre_token]
                     pair_to_token_map[pre_token[i - 1], pre_token[i]].append(pre_token)
+
+                    assert pairs_count[pre_token[i - 1], best_pair[0]] >= 0
                 elif i - 1 >= 0:
                     pairs_count[pre_token[i - 1], pre_token[i]] += pre_token_count[pre_token]
                     pairs_count[best_pair[1], best_pair[0]] -= pre_token_count[pre_token]
                     pair_to_token_map[pre_token[i - 1], pre_token[i]].append(pre_token)
+
+                    assert pairs_count[best_pair[1], best_pair[0]] >= 0
 
                 # forward
                 if i + 1 < len(pre_token) and pre_token[i + 1] != best_pair_bytes:
                     pairs_count[pre_token[i], pre_token[i + 1]] += pre_token_count[pre_token]
                     pairs_count[best_pair[1], pre_token[i + 1]] -= pre_token_count[pre_token]
                     pair_to_token_map[pre_token[i], pre_token[i + 1]].append(pre_token)
+
+                    assert pairs_count[best_pair[1], pre_token[i + 1]] >= 0
 
 
         # if len(pre_token) >= 2 and pre_token[0] == best_pair_bytes and pre_token[1] != best_pair_bytes:
@@ -157,13 +163,16 @@ def bpe(pre_token_count, vocab_size, special_tokens):
 
     pairs_count, pair_to_token_map = get_pairs_count(pre_token_count)
 
-    while len(vocab) < vocab_size:
+    while pairs_count and len(vocab) < vocab_size:
         # merge lexicographically the greatest pair in case of ties
         best_pair = max(pairs_count.items(), key = lambda x: (x[1], x[0]))[0]
-        vocab[len(vocab)] = best_pair[0] + best_pair[1]
-        merges.append((best_pair[0], best_pair[1]))
-        pre_token_count, pre_tokens_with_best_pair, merge_count = merge_bytes(pre_token_count, best_pair, pair_to_token_map)
-        pairs_count, pair_to_token_map = update_pairs_count(pairs_count, best_pair, merge_count, pre_tokens_with_best_pair, pre_token_count, pair_to_token_map)
+        if pairs_count[best_pair] > 0:
+            vocab[len(vocab)] = best_pair[0] + best_pair[1]
+            merges.append((best_pair[0], best_pair[1]))
+            pre_token_count, pre_tokens_with_best_pair, merge_count = merge_bytes(pre_token_count, best_pair, pair_to_token_map)
+            pairs_count, pair_to_token_map = update_pairs_count(pairs_count, best_pair, merge_count, pre_tokens_with_best_pair, pre_token_count, pair_to_token_map)
+        else:
+            break
 
     return vocab, merges
 
