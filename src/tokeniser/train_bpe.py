@@ -2,6 +2,7 @@ import os
 import re
 import sys
 import regex
+import pstats
 import cProfile
 import multiprocessing
 from pathlib import Path
@@ -64,13 +65,9 @@ def get_pairs_count(pre_token_count):
 
     return pairs_count, pair_to_token_map
 
-def update_pairs_count(pairs_count, best_pair, merge_count, pre_tokens_with_best_pair, pre_token_count, pair_to_token_map):
-    # print('-'*100)
-    # print(pairs_count)
-    # print(best_pair)
-    # print(pre_tokens_with_best_pair)
-    # print(pre_token_count)
-    # print(merge_count)
+def update_pairs_count(pairs_count, best_pair, merge_count,
+                       pre_tokens_with_best_pair, pre_token_count,
+                       pair_to_token_map):
     pairs_count[best_pair] -= merge_count
     best_pair_bytes = best_pair[0] + best_pair[1]
     del pair_to_token_map[best_pair]
@@ -99,17 +96,6 @@ def update_pairs_count(pairs_count, best_pair, merge_count, pre_tokens_with_best
 
                     assert pairs_count[best_pair[1], pre_token[i + 1]] >= 0
 
-
-        # if len(pre_token) >= 2 and pre_token[0] == best_pair_bytes and pre_token[1] != best_pair_bytes:
-        #     pairs_count[pre_token[0], pre_token[1]] += pre_token_count[pre_token]
-        #     pairs_count[best_pair[1], pre_token[1]] -= pre_token_count[pre_token]
-
-        # if len(pre_token) >= 2 and pre_token[-1] == best_pair_bytes:
-        #     pairs_count[pre_token[-2], pre_token[-1]] += pre_token_count[pre_token]
-        #     pairs_count[pre_token[-2], best_pair[0]] -= pre_token_count[pre_token]
-
-    # print(pairs_count)
-
     return pairs_count, pair_to_token_map
 
 def update_pair_to_token_map(pair_to_token_map, old_pre_token, new_pre_token, best_pair):
@@ -123,9 +109,7 @@ def merge_bytes(pre_token_count, best_pair, pair_to_token_map):
     pre_tokens_with_best_pair = []
     best_pair_merge_count = 0
     best_pair_bytes = best_pair[0] + best_pair[1]
-    # print("------ hello ------")
-    # print(best_pair)
-    # print(pair_to_token_map[best_pair])
+
     for pre_token in pair_to_token_map[best_pair]:
         count = pre_token_count[pre_token]
         if count:
@@ -145,7 +129,8 @@ def merge_bytes(pre_token_count, best_pair, pair_to_token_map):
             new_pre_token = tuple(new_pre_token)
             pre_token_count[new_pre_token] = count
 
-            pair_to_token_map = update_pair_to_token_map(pair_to_token_map, pre_token, new_pre_token, best_pair)
+            pair_to_token_map = update_pair_to_token_map(
+                pair_to_token_map, pre_token, new_pre_token, best_pair)
 
             if len(new_pre_token) < len(pre_token):
                 pre_tokens_with_best_pair.append(new_pre_token)
@@ -170,8 +155,11 @@ def bpe(pre_token_count, vocab_size, special_tokens):
             assert best_pair[0] + best_pair[1] not in vocab
             vocab[len(vocab)] = best_pair[0] + best_pair[1]
             merges.append((best_pair[0], best_pair[1]))
-            pre_token_count, pre_tokens_with_best_pair, merge_count = merge_bytes(pre_token_count, best_pair, pair_to_token_map)
-            pairs_count, pair_to_token_map = update_pairs_count(pairs_count, best_pair, merge_count, pre_tokens_with_best_pair, pre_token_count, pair_to_token_map)
+            pre_token_count, pre_tokens_with_best_pair, merge_count = merge_bytes(
+                pre_token_count, best_pair, pair_to_token_map)
+            pairs_count, pair_to_token_map = update_pairs_count(
+                pairs_count, best_pair, merge_count, pre_tokens_with_best_pair,
+                pre_token_count, pair_to_token_map)
         else:
             break
 
@@ -202,32 +190,13 @@ def train_bpe(input_path: str | os.PathLike,
     return bpe(pre_token_count, vocab_size, special_tokens)
 
 if __name__ == '__main__':
-    special_tokens = ["<|endoftext|>"]
-    num_processes = multiprocessing.cpu_count()
+    input_path = "../../data/TinyStoriesV2-GPT4-valid.txt"
     vocab_size = 1000
-    chunks = read_file_chunks("../../data/TinyStoriesV2-GPT4-train.txt", b"<|endoftext|>")
-    # chunks = read_file_chunks("../../data/tokeniser_debug.txt", b"<|endoftext|>")
-    # chunks = read_file_chunks("../../data/tokeniser_debug1.txt", b"<|endoftext|>")
-    # print(chunks)
-    pre_tokeniser = partial(pre_tokenise_chunk, special_tokens=special_tokens)
+    special_tokens = ["<|endoftext|>"]
 
-    print(len(chunks))
-    # breakpoint()
+    with cProfile.Profile() as profiler:
+        train_bpe(input_path, vocab_size, special_tokens)
 
-    with multiprocessing.Pool(processes = num_processes) as pool:
-        # Use imap_unordered to avoid holding all dicts in memory at once
-        # Pairing pool.imap_unordered() with functools.reduce() merges
-        # each dictionary the moment a worker finishes, meaning you never
-        # have to store every intermediate dictionary in RAM simultaneously.
-
-        # imap_unordered has lazy execution instead of blocking execution unlike
-        # pool.map. This is useful for processing large datasets where you want
-        # results as soon as each finishes, regardless of order.
-        pre_token_counts = pool.imap_unordered(pre_tokeniser, chunks)
-
-        pre_token_count = reduce(merge_pre_token_counts, pre_token_counts, Counter())
-
-    # print(pre_token_count)
-    # pre_tokenise_chunk(chunks[0], special_tokens)
-    cProfile.run("bpe(pre_token_count, vocab_size, special_tokens)")
-    # breakpoint()
+    stats = pstats.Stats(profiler).strip_dirs()
+    stats.sort_stats("tottime")
+    stats.print_stats(10)
