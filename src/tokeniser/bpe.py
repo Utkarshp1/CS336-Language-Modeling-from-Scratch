@@ -1,4 +1,5 @@
 import re
+import pickle
 
 import regex
 
@@ -22,12 +23,19 @@ class BPETokeniser:
 
             self.special_tokens.sort(key = lambda x: len(x), reverse = True)
 
-
+    @classmethod
     def from_file(cls,
                   vocab_filepath: str,
                   merges_filepath: str,
                   special_tokens: list[str] | None = None):
-        pass
+
+        with open(vocab_filepath, 'rb') as f:
+            vocab = pickle.load(f)
+
+        with open(merges_filepath, 'rb') as f:
+            merges = pickle.load(f)
+
+        return cls(vocab, merges, special_tokens)
 
     def _pre_tokenise(self, text: str):
         # Removing special tokens before pre-tokenisation
@@ -77,6 +85,7 @@ class BPETokeniser:
                                 j += 1
                         pre_token = new_pre_token
 
+                    # TODO: Use extend instead of append
                     for token in pre_token:
                         encoded_doc.append(self.inverse_vocab[token])
             else:

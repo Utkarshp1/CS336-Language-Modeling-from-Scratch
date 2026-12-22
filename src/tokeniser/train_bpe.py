@@ -193,9 +193,15 @@ def train_bpe(input_path: str | os.PathLike,
     return bpe(pre_token_count, vocab_size, special_tokens)
 
 def serialize_bpe_tokeniser(vocab: dict[int, bytes], merges: list[tuple[bytes, bytes]],
-                            output_path: str | os.PathLike):
-    with open(os.path.join(output_path, "bpe_tokeniser.pkl"), 'wb') as f:
-        pickle.dump({'vocab': vocab, 'merges': merges}, f)
+                            special_tokens: list[str],output_path: str | os.PathLike):
+    with open(os.path.join(output_path, "vocab.pkl"), 'wb') as f:
+        pickle.dump(vocab, f)
+
+    with open(os.path.join(output_path, "merges.pkl"), 'wb') as f:
+        pickle.dump(merges, f)
+
+    with open(os.path.join(output_path, "special_tokens.pkl"), 'wb') as f:
+            pickle.dump(special_tokens, f)
 
 if __name__ == '__main__':
     input_path = "../../data/TinyStoriesV2-GPT4-train.txt"
@@ -213,10 +219,13 @@ if __name__ == '__main__':
     else:
         vocab, merges = train_bpe(input_path, vocab_size, special_tokens)
 
-    serialize_bpe_tokeniser(vocab, merges, output_path)
+    serialize_bpe_tokeniser(vocab, merges, special_tokens, output_path)
 
-    with open(os.path.join(output_path, "bpe_tokeniser.pkl"), 'rb') as f:
-        tokeniser = pickle.load(f)
+    with open(os.path.join(output_path, "vocab.pkl"), 'rb') as f:
+        assert vocab == pickle.load(f)
 
-        assert vocab == tokeniser['vocab']
-        assert merges == tokeniser['merges']
+    with open(os.path.join(output_path, "merges.pkl"), 'rb') as f:
+        assert merges == pickle.load(f)
+
+    with open(os.path.join(output_path, "special_tokens.pkl"), 'rb') as f:
+           assert special_tokens == pickle.load(f)
