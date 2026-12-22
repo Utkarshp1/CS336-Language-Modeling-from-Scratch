@@ -9,5 +9,8 @@ wheels/
 # Virtual environments
 .venv
 
+# macOS releated files
+.DS_Store
+
 data/
 assignment1-basics/
