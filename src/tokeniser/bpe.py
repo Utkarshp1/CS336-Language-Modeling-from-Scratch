@@ -10,7 +10,7 @@ class BPETokeniser:
                  special_tokens: list[str] | None = None):
 
         self.vocab = vocab.copy()
-        self.merges = merges
+        self.merges = {merge : i for i, merge in enumerate(merges)}
         self.special_tokens = special_tokens.copy() if special_tokens else special_tokens
         self.inverse_vocab = {token : token_id for token_id, token in vocab.items()}
 
@@ -65,6 +65,16 @@ class BPETokeniser:
 
         return pre_tokenised_docs
 
+    def _get_next_pair(self, pre_token):
+        merge_rank, merge_pair = float('inf'), None
+        for i in range(len(pre_token) - 1):
+            if (pre_token[i], pre_token[i + 1]) in self.merges:
+                if self.merges[(pre_token[i], pre_token[i + 1])] < merge_rank:
+                    merge_rank = self.merges[(pre_token[i], pre_token[i + 1])]
+                    merge_pair = (pre_token[i], pre_token[i + 1])
+
+        return merge_pair
+
     def encode(self, text: str) -> list[int]:
         pre_tokenised_doc = self._pre_tokenise(text)
 
@@ -72,7 +82,8 @@ class BPETokeniser:
         for i, doc in enumerate(pre_tokenised_doc):
             if i % 2 == 0:
                 for pre_token in doc:
-                    for merge in self.merges:
+                    merge = self._get_next_pair(pre_token)
+                    while merge is not None:
                         merge_bytes = merge[0] + merge[1]
                         new_pre_token = []
                         j = 0
@@ -84,6 +95,7 @@ class BPETokeniser:
                                 new_pre_token.append(pre_token[j])
                                 j += 1
                         pre_token = new_pre_token
+                        merge = self._get_next_pair(pre_token)
 
                     # TODO: Use extend instead of append
                     for token in pre_token:
