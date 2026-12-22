@@ -3,6 +3,7 @@ import re
 import sys
 import regex
 import pstats
+import pickle
 import cProfile
 import multiprocessing
 from pathlib import Path
@@ -16,19 +17,19 @@ from utils.file_handling import find_chunk_boundaries
 
 def read_file_chunks(file_path : str,
                      special_token : bytes,
-                     num_processes : int = multiprocessing.cpu_count()) -> list[str]:
+                     num_processes : int = multiprocessing.cpu_count()) -> list[int]:
 
     with open(file_path, "rb") as f:
-        boundaries = find_chunk_boundaries(f, num_processes, special_token)
+        return find_chunk_boundaries(f, num_processes, special_token)
 
-        chunks = []
-        for start, end in zip(boundaries[:-1], boundaries[1:]):
-            f.seek(start)
-            chunks.append(f.read(end - start).decode("utf-8", errors="ignore"))
+def pre_tokenise_chunk(boundary : list[int], special_tokens : list[str],
+                       input_path: str | os.PathLike) -> dict[bytes, int]:
 
-    return chunks
+    start, end = boundary
+    with open(input_path, "rb") as f:
+        f.seek(start)
+        chunk = f.read(end - start).decode("utf-8", errors="ignore")
 
-def pre_tokenise_chunk(chunk : str, special_tokens : list[str]) -> dict[bytes, int]:
     # Removing special tokens before pre-tokenisation
     if special_tokens:
         escaped_special_tokens = map(re.escape, special_tokens)
@@ -171,8 +172,9 @@ def train_bpe(input_path: str | os.PathLike,
     **kwargs,
 ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
 
-    chunks = read_file_chunks(input_path, special_tokens[0].encode("utf-8"))
-    pre_tokeniser = partial(pre_tokenise_chunk, special_tokens=special_tokens)
+    boundaries = read_file_chunks(input_path, special_tokens[0].encode("utf-8"))
+    pre_tokeniser = partial(pre_tokenise_chunk,
+                            special_tokens=special_tokens, input_path=input_path)
     num_processes = multiprocessing.cpu_count()
     with multiprocessing.Pool(processes = num_processes) as pool:
         # Use imap_unordered to avoid holding all dicts in memory at once
@@ -183,20 +185,38 @@ def train_bpe(input_path: str | os.PathLike,
         # imap_unordered has lazy execution instead of blocking execution unlike
         # pool.map. This is useful for processing large datasets where you want
         # results as soon as each finishes, regardless of order.
-        pre_token_counts = pool.imap_unordered(pre_tokeniser, chunks)
+        pre_token_counts = pool.imap_unordered(
+            pre_tokeniser, zip(boundaries[:-1], boundaries[1:]))
 
         pre_token_count = reduce(merge_pre_token_counts, pre_token_counts, Counter())
 
     return bpe(pre_token_count, vocab_size, special_tokens)
 
+def serialize_bpe_tokeniser(vocab: dict[int, bytes], merges: list[tuple[bytes, bytes]],
+                            output_path: str | os.PathLike):
+    with open(os.path.join(output_path, "bpe_tokeniser.pkl"), 'wb') as f:
+        pickle.dump({'vocab': vocab, 'merges': merges}, f)
+
 if __name__ == '__main__':
-    input_path = "../../data/TinyStoriesV2-GPT4-valid.txt"
-    vocab_size = 1000
+    input_path = "../../data/TinyStoriesV2-GPT4-train.txt"
+    output_path = "../../artifacts/TinyStoriesV2-GPT4"
+    vocab_size = 10000
     special_tokens = ["<|endoftext|>"]
 
-    with cProfile.Profile() as profiler:
-        train_bpe(input_path, vocab_size, special_tokens)
+    if os.environ.get("PROFILE_CODE"):
+        with cProfile.Profile() as profiler:
+            vocab, merges = train_bpe(input_path, vocab_size, special_tokens)
 
-    stats = pstats.Stats(profiler).strip_dirs()
-    stats.sort_stats("tottime")
-    stats.print_stats(10)
+        stats = pstats.Stats(profiler).strip_dirs()
+        stats.sort_stats("tottime")
+        stats.print_stats(10)
+    else:
+        vocab, merges = train_bpe(input_path, vocab_size, special_tokens)
+
+    serialize_bpe_tokeniser(vocab, merges, output_path)
+
+    with open(os.path.join(output_path, "bpe_tokeniser.pkl"), 'rb') as f:
+        tokeniser = pickle.load(f)
+
+        assert vocab == tokeniser['vocab']
+        assert merges == tokeniser['merges']
