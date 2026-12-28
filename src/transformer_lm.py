@@ -68,7 +68,7 @@ class SwiGLUFeedForwardNetwork(nn.Module):
         if d_ff is None:
             # d_ff ~ 8/3 * d_model
             # d_ff should be a factor of 64 to make good use of hardware
-            d_ff = ((8 * d_model // 3) // 64) * 64
+            d_ff = round((8 * d_model // 3) / 64) * 64
         self.linear1 = Linear(d_model, d_ff, device = device, dtype = dtype)
         self.linear2 = Linear(d_ff, d_model, device = device, dtype = dtype)
         self.linear3 = Linear(d_model, d_ff, device = device, dtype = dtype)
@@ -77,7 +77,7 @@ class SwiGLUFeedForwardNetwork(nn.Module):
         return self.linear2(silu(self.linear1(x)) * self.linear3(x))
 
 class RotaryPositionEmbedding(nn.Module):
-    def __init__(self, theta: float, d_k: int, max_seq_len: int,
+    def __init__(self, d_k: int, max_seq_len: int, theta: float = 10_000,
                  device: torch.device | None = None):
         '''
             Store pre-computed rotation matrix for every sequence
@@ -156,7 +156,7 @@ class CausalMultiHeadSelfAttention(nn.Module):
         self.num_heads = num_heads
 
         causal_mask = torch.ones(max_seq_len, max_seq_len, dtype=torch.bool, device = device)
-        causal_mask = causal_mask.tril_(0)
+        causal_mask = causal_mask.tril_(diagonal= 0)
         self.register_buffer("causal_mask", causal_mask, persistent=False)
 
     def forward(self, x):
@@ -262,6 +262,7 @@ class TransformerLM(nn.Module):
             "num_heads": num_heads,
             "d_ff": d_ff,
             "rope": rope,
+            "max_seq_len": context_length
         }
         trans_block_kwargs.update(extract_required_kwargs(kwargs, trans_block_keys))
 
