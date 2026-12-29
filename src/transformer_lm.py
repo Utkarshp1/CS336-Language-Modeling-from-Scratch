@@ -4,6 +4,7 @@ import torch.nn as nn
 from einops import einsum, rearrange
 
 from utils import extract_required_kwargs
+from utils.activations import silu, softmax
 
 class Linear(nn.Module):
     def __init__(self, in_features: int, out_features: int,
@@ -56,9 +57,6 @@ class RMSNorm(nn.Module):
 
         return x.to(in_dtype)
 
-def silu(x):
-    return x * torch.sigmoid(x)
-
 class SwiGLUFeedForwardNetwork(nn.Module):
     def __init__(self, d_model: int, d_ff: int | None = None,
                 device: torch.device | None = None,
@@ -104,19 +102,6 @@ class RotaryPositionEmbedding(nn.Module):
         x = rearrange(x, "... seq_len (k two) -> ... seq_len k two", two=2)
         x = einsum(R_idx, x, "... seq_len k i j, ... seq_len k j -> ... seq_len k i")
         return rearrange(x, "... seq_len k two -> ... seq_len (k two)")
-
-def softmax(x : torch.Tensor, dim : int):
-    '''
-    Softmax is invariant to adding any constant c to all inputs. So to
-    prevent exp(v_i) -> inf for large values if v_i, we substract the
-    max_val. This way all the values becomes <= 0.
-    '''
-
-    max_val = x.amax(dim = dim, keepdim = True)
-    x = x - max_val
-    x = torch.exp(x)
-
-    return x / x.sum(dim = dim, keepdim = True)
 
 def scaled_dot_product_attention(query: torch.Tensor, key: torch.Tensor,
                                  value: torch.Tensor,
