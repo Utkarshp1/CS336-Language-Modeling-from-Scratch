@@ -18,6 +18,10 @@ def save_checkpoint(model: torch.nn.Module,
 def load_checkpoint(src : str | os.PathLike | typing.BinaryIO | typing.IO[bytes],
                     model: torch.nn.Module,
                     optimiser: torch.optim.Optimizer) -> int:
+
+    if not os.path.isfile(src):
+        raise RuntimeError("=> no checkpoint found at '{}'" .format(src))
+
     # Required because weights_only = True loads doesn't allow to load
     # integers.
     torch.serialization.add_safe_globals([int])

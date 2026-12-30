@@ -1,0 +1,38 @@
+defaults:
+  - data: TinyStoriesV2-GPT4/vocab_10k
+  - architecture: basic
+  - optimiser: AdamW
+  - lr_scheduler: cosine
+  - _self_
+
+dataloader:
+  batch_size: 32
+  context_length: ${architecture.context_length}
+
+val_dataloader:
+  batch_size: 32
+  context_length: ${architecture.context_length}
+
+gradient_clipping:
+  max_l2_norm: 1.0
+  eps: 1e-6
+
+loss:
+  _target_: loss.cross_entropy_loss
+  _partial_: true
+
+experiment:
+  name: basic
+  notes: basic test
+  seed: 42
+  resume: null
+  start_iter: 0
+  max_iters: 100_000
+  eval_every: 10
+  save_every: 10
+
+cuda:
+  use_cuda: False
+  gpu_id: 0
+
+debug: False

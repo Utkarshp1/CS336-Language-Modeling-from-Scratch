@@ -1,0 +1,15 @@
+_target_: transformer_lm.TransformerLM
+# Transformer Block/Layer
+context_length : 256
+d_model: 512
+num_layers: 4
+num_heads: 16
+vocab_size: ${data.vocab_size}
+d_ff: ${round_to_multiple:${.d_model},8,3,64}
+
+# RoPE
+theta: 10_000
+use_rope: True
+
+# RMSNorm
+rms_eps: 1e-5

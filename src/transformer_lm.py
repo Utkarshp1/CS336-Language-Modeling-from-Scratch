@@ -268,8 +268,8 @@ class TransformerLM(nn.Module):
 
     def forward(self, x):
         batch, seq_len = x.shape[0], x.shape[1]
-        token_positions = torch.arange(seq_len, device = x.device).view(1, -1) # Expand along the Batch dim
-        token_positions = token_positions.expand(batch, -1)
+        token_positions = torch.arange(seq_len, device = x.device)
+        # token_positions = token_positions.expand(batch, -1)
 
         x = self.in_embed(x)
         for block in self.transformer_blocks:

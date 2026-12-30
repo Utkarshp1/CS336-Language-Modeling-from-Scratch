@@ -1,6 +1,6 @@
 import torch
 
-def cross_entropy_loss(pred, target):
+def cross_entropy_loss(pred, target, reduction='mean'):
     '''
         Typecasting to float32
         subtraction of max value
@@ -13,4 +13,9 @@ def cross_entropy_loss(pred, target):
     target_token_logit = torch.gather(pred, dim=-1, index=target.unsqueeze(-1)).squeeze(-1)
     pred_exp = torch.sum(torch.exp(pred), dim = -1)
 
-    return torch.mean(-target_token_logit + torch.log(pred_exp))
+    if reduction == 'mean':
+        loss = torch.mean(-target_token_logit + torch.log(pred_exp))
+    elif reduction == 'sum':
+        loss = torch.sum(-target_token_logit + torch.log(pred_exp))
+
+    return loss
