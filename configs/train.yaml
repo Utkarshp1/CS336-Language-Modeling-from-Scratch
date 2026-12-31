@@ -5,31 +5,43 @@ defaults:
   - lr_scheduler: cosine
   - _self_
 
+hydra:
+  run:
+    dir: ${project_root:}/runs/${data.name}/vocab_${data.vocab_tag}/${experiment.name}_${now:%Y-%m-%d_%H-%M-%S}/
+  sweep:
+    dir: ${project_root:}/runs/sweeps/${data.name}/vocab_${data.vocab_tag}/${experiment.name}/${now:%Y-%m-%d_%H-%M-%S}
+    subdir: ${hydra.job.num}
+
+experiment:
+  name: basic
+  group: basic
+  notes: basic test
+  seed: 42
+  resume: null
+  max_iters: 10
+  eval_every: 5
+  save_every: 5
+  wandb_tags:
+    - ${data.name}
+    - vocab_${data.vocab_tag}
+
 dataloader:
   batch_size: 32
   context_length: ${architecture.context_length}
 
 val_dataloader:
-  batch_size: 32
+  batch_size: 128
   context_length: ${architecture.context_length}
 
 gradient_clipping:
+  _target_: utils.clip_gradients
+  _partial_: true
   max_l2_norm: 1.0
   eps: 1e-6
 
 loss:
   _target_: loss.cross_entropy_loss
   _partial_: true
-
-experiment:
-  name: basic
-  notes: basic test
-  seed: 42
-  resume: null
-  start_iter: 0
-  max_iters: 100_000
-  eval_every: 10
-  save_every: 10
 
 cuda:
   use_cuda: False

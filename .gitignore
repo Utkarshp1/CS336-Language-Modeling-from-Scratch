@@ -14,3 +14,12 @@ wheels/
 
 data/
 assignment1-basics/
+
+# Hydra
+outputs/
+
+# Secrets
+.env/
+
+# Experiment runs
+runs/

@@ -11,4 +11,5 @@ dependencies = [
     "regex>=2026.12.8",
     "torch>=2.16.0",
     "tqdm>=4.70.2",
+    "wandb>=0.32.0",
 ]

@@ -34,17 +34,23 @@ def load_batch(tokenised_data: np.ndarray, batch_size: int, context_length: int,
 
 def load_val_batch(tokenised_data: np.ndarray, batch_size: int,
                    context_length: int, device: str = 'cpu'):
-    print(tokenised_data.shape)
     high = tokenised_data.shape[0] - context_length
-    for i in range(0, high, batch_size):
-        start_indices = np.arange(i, min(high, i + batch_size))[:, None]
+    for i in range(0, high, batch_size * context_length):
+        start_indices = np.arange(
+            i, min(high, i + batch_size * context_length),
+            context_length)[:, None]
 
         yield _load_batch(tokenised_data, context_length, start_indices, device)
 
 if __name__ == '__main__':
-    data_path = module_dir / "artifacts/TinyStoriesV2-GPT4/val_data.npy"
+    data_path = module_dir / "artifacts/TinyStoriesV2-GPT4/vocab_10000/val_data.npy"
     dataset = np.load(data_path, mmap_mode='r')
     X, y = load_batch(dataset, 32, 100)
     assert X.shape == (32, 100), f"Expected (32, 100), got {tuple(X.shape)}"
     assert y.shape == (32, 100), f"Expected (32, 100), got {tuple(y.shape)}"
     assert torch.all(X[:, 1:] == y[:, :-1])
+
+    # Test val loader
+    loader = load_val_batch(np.arange(23), batch_size=2, context_length=4)
+    for X, y in loader:
+        print(X, y)

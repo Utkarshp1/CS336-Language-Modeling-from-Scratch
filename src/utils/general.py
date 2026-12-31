@@ -1,3 +1,4 @@
+import os
 import random
 from pathlib import Path
 
@@ -12,6 +13,18 @@ def _find_project_root(marker: str = "pyproject.toml") -> Path:
     raise FileNotFoundError(f"No {marker} found above {__file__}")
 
 PROJECT_ROOT = _find_project_root()
+
+REQUIRED_ENV_VARS = [
+    'WANDB_API_KEY',
+    'WANDB_MODE'
+]
+
+def resolve_path(path: str | Path) -> Path:
+    """Turn a path relative to the project root into an absolute path.
+
+    Absolute paths are returned unchanged.
+    """
+    return PROJECT_ROOT / path
 
 def seed_everything(base_seed: int = 42) -> np.random.SeedSequence:
     """
@@ -43,9 +56,10 @@ def get_rng(ss: np.random.SeedSequence | None = None) -> np.random.Generator:
 def extract_required_kwargs(full_kwargs : dict, req_keys: list[str]):
     return {k : v for k, v in full_kwargs.items() if k in req_keys}
 
-def resolve_path(path: str | Path) -> Path:
-    """Turn a path relative to the project root into an absolute path.
+def check_required_env_vars():
+    required_vars = {var_name: os.environ.get(var_name) for var_name in REQUIRED_ENV_VARS}
+    missing_vars = [var_name for var_name, value in required_vars.items() if not value]
 
-    Absolute paths are returned unchanged.
-    """
-    return PROJECT_ROOT / path
+    if missing_vars:
+        error_msg = f"Missing required environment variables: {', '.join(missing_vars)}"
+        raise ValueError(error_msg)
